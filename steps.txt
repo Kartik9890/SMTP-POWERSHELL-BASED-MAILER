@@ -1,0 +1,189 @@
+for password : https://mysignins.microsoft.com/security-info --- add sign-in method --- app password
+
+
+
+-----------------------------------------------
+# Set variables
+$url = "https://uatccps.canarabank.in/iCashProGUI/?csrt=10592835138369688281#!/login"
+$smtpServer = "smtp.office365.com"
+$smtpPort = 587
+$from = "kartik.hande@aurionpro.com"
+$to = "kartik.hande@aurionpro.com"
+$appPassword = "fcnbgyvnxcqxcgyw"
+$logFile = "C:\Scripts\UATMonitor\url_monitor_log.txt"
+$logFolder = [System.IO.Path]::GetDirectoryName($logFile)
+
+# Ensure log folder exists
+if (!(Test-Path -Path $logFolder)) {
+    New-Item -ItemType Directory -Path $logFolder -Force | Out-Null
+}
+
+# Get current timestamp
+$date = Get-Date -Format "dd MMM yy"
+$time = Get-Date -Format "HH:mmtt"
+
+# Initialize status
+$status = ""
+$statusMessage = ""
+
+# Try to access the URL
+try {
+    $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 30
+    $status = "Success"
+    $statusMessage = "Public UAT url is up and accessible. (Date : $date Time : $time)"
+} catch {
+    $status = "Failure"
+    $statusMessage = "Public UAT url is not accessible. (Date : $date Time : $time)"
+    Add-Content -Path $logFile -Value "$date $time - $statusMessage - URL Check Failed"
+}
+
+# Compose email body
+$body = @"
+
+**TESTING**
+
+Dear Sir/Madam,
+
+$statusMessage
+
+Note : This is with respect to the monitoring status of public UAT URL.
+
+This is an automated mail.
+"@
+
+# Try sending email
+try {
+    Send-MailMessage -From $from -To $to -Subject "Public UAT URL Monitoring Status - $status" `
+        -Body $body -SmtpServer $smtpServer -Port $smtpPort -UseSsl `
+        -Credential (New-Object PSCredential($from, (ConvertTo-SecureString $appPassword -AsPlainText -Force)))
+    Write-Host "✅ Email sent for $status"
+} catch {
+    $errorMessage = $_.Exception.Message
+    if ($errorMessage -match "5\.7\.139|authentication|535") {
+        Write-Host "❌ Email sending failed due to authentication error (likely wrong password)"
+        Add-Content -Path $logFile -Value "$date $time - [AUTH ERROR] Authentication failed while sending email"
+    } else {
+        Write-Host "❌ Email sending failed: $errorMessage"
+        Add-Content -Path $logFile -Value "$date $time - General email send failure: $errorMessage"
+    }
+}
+
+# Always log final status
+Add-Content -Path $logFile -Value "$date $time - Monitoring completed with status: $status"
+
+--------------------------------------------------------
+Linux friendly 
+
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.file.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import javax.mail.*;
+import javax.mail.internet.*;
+
+public class UrlMonitor {
+
+    static final String urlToCheck = "https://uatccps.canarabank.in/iCashProGUI/?csrt=10592835138369688281#!/login";
+    static final String logFilePath = "/opt/uatmonitor/url_monitor_log.txt"; // update path as per Linux
+    static final String smtpHost = "smtp.office365.com";
+    static final String smtpPort = "587";
+    static final String fromEmail = "kartik.hande@aurionpro.com";
+    static final String password = "fcnbgyvnxcqxcgyw";
+    static final String[] toEmails = {
+        "kartik.hande@aurionpro.com",
+        "sandip.patil@aurionpro.com",
+        "alokkumar2@canarabank.com",
+        "subhendu.parida@aurionpro.com"
+    };
+
+    public static void main(String[] args) {
+        String status;
+        String message;
+        String dateTime = new SimpleDateFormat("dd MMM yy HH:mm").format(new Date());
+
+        if (isUrlUp(urlToCheck)) {
+            status = "Success";
+            message = "Public UAT URL is up and accessible. (Date : " + dateTime + ")";
+        } else {
+            status = "Failure";
+            message = "Public UAT URL is not accessible. (Date : " + dateTime + ")";
+            logToFile(dateTime + " - " + message + " - URL Check Failed");
+        }
+
+        String subject = "Testing: Public UAT URL Monitoring Status - " + status;
+        String body = "Dear Sir/Madam,\n\n" +
+                      message + "\n\n" +
+                      "Note: This is with respect to the monitoring status of public UAT URL.\n\n" +
+                      "This is an automated mail.";
+
+        try {
+            sendEmail(subject, body);
+            System.out.println("✅ Email sent for " + status);
+        } catch (Exception e) {
+            System.out.println("❌ Email sending failed: " + e.getMessage());
+            if (e.getMessage().toLowerCase().contains("authentication")) {
+                logToFile(dateTime + " - [AUTH ERROR] Authentication failed while sending email");
+            } else {
+                logToFile(dateTime + " - General email send failure: " + e.getMessage());
+            }
+        }
+    }
+
+    public static boolean isUrlUp(String urlStr) {
+        try {
+            URL url = new URL(urlStr);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(10000); // 10 sec
+            conn.setReadTimeout(10000);
+            conn.setRequestMethod("GET");
+            return conn.getResponseCode() < 400;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static void logToFile(String line) {
+        try {
+            Files.createDirectories(Paths.get(logFilePath).getParent());
+            Files.write(Paths.get(logFilePath), (line + System.lineSeparator()).getBytes(), 
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            System.err.println("⚠️ Failed to write log: " + e.getMessage());
+        }
+    }
+
+    public static void sendEmail(String subject, String bodyText) throws MessagingException {
+        Properties props = new Properties();
+        props.put("mail.smtp.auth", "true");
+        props.put("mail.smtp.starttls.enable", "true");
+        props.put("mail.smtp.host", smtpHost);
+        props.put("mail.smtp.port", smtpPort);
+
+        Session session = Session.getInstance(props, new Authenticator() {
+            protected PasswordAuthentication getPasswordAuthentication() {
+                return new PasswordAuthentication(fromEmail, password);
+            }
+        });
+
+        Message msg = new MimeMessage(session);
+        msg.setFrom(new InternetAddress(fromEmail));
+        InternetAddress[] toAddresses = Arrays.stream(toEmails)
+            .map(email -> {
+                try {
+                    return new InternetAddress(email);
+                } catch (AddressException e) {
+                    return null;
+                }
+            })
+            .filter(Objects::nonNull)
+            .toArray(InternetAddress[]::new);
+
+        msg.setRecipients(Message.RecipientType.TO, toAddresses);
+        msg.setSubject(subject);
+        msg.setText(bodyText);
+        Transport.send(msg);
+    }
+}
+
